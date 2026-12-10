@@ -9,7 +9,7 @@
 
 #define SERIAL_BAUD 115200
 
-static HardwareSerial *serial_ports[MAVLINK_COMM_NUM_BUFFERS];
+static Stream *serial_ports[MAVLINK_COMM_NUM_BUFFERS];
 
 #include <generated/mavlink_helpers.h>
 
@@ -30,7 +30,7 @@ void comm_send_buffer(mavlink_channel_t chan, const uint8_t *buf, uint8_t len)
 /*
   abstraction for MAVLink on a serial port
  */
-MAVLinkSerial::MAVLinkSerial(HardwareSerial &_serial, mavlink_channel_t _chan) :
+MAVLinkSerial::MAVLinkSerial(Stream &_serial, mavlink_channel_t _chan) :
     serial(_serial),
     chan(_chan)
 {

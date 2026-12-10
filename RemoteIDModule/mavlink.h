@@ -11,12 +11,12 @@
 class MAVLinkSerial : public Transport {
 public:
     using Transport::Transport;
-    MAVLinkSerial(HardwareSerial &serial, mavlink_channel_t chan);
+    MAVLinkSerial(Stream &serial, mavlink_channel_t chan);
     void init(void) override;
     void update(void) override;
 
 private:
-    HardwareSerial &serial;
+    Stream &serial;
     mavlink_channel_t chan;
     uint32_t last_hb_ms;
     uint32_t last_hb_warn_ms;

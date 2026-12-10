@@ -14,6 +14,15 @@
 
 #define WS2812_LED_PIN GPIO_NUM_48
 
+
+#elif defined(BOARD_XIAO_ESP32C3)
+#define BOARD_ID 100           // unused by the stock boards (1-12)
+#define PIN_UART_TX 6           // D4
+#define PIN_UART_RX 7           // D5
+#define PIN_CAN_TX GPIO_NUM_10  // D10, enables DroneCAN
+#define PIN_CAN_RX GPIO_NUM_3   // D1
+#define CAN_APP_NODE_NAME "XIAO RemoteID LED"
+
 #elif defined(BOARD_ESP32C3_DEV)
 #define BOARD_ID 2
 #define PIN_CAN_TX GPIO_NUM_5
@@ -167,3 +176,4 @@
 #else
 #error "unsupported board"
 #endif
+
