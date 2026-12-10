@@ -8,6 +8,16 @@
 /*
   abstraction for MAVLink on a serial port
  */
+// Latest flight controller state from HEARTBEAT, shared by both MAVLink links
+struct FCState {
+    bool armed;
+    uint32_t custom_mode;      // flight mode number (e.g. Copter: 0 STABILIZE, 5 LOITER, 6 RTL)
+    uint8_t system_status;     // MAV_STATE_* (3 STANDBY, 4 ACTIVE, ...)
+    uint32_t last_heartbeat_ms;
+};
+extern FCState fc_state;
+
+
 class MAVLinkSerial : public Transport {
 public:
     using Transport::Transport;

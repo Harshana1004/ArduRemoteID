@@ -11,6 +11,8 @@
 
 static Stream *serial_ports[MAVLINK_COMM_NUM_BUFFERS];
 
+FCState fc_state {};
+
 #include <generated/mavlink_helpers.h>
 
 mavlink_system_t mavlink_system = {0, MAV_COMP_ID_ODID_TXRX_1};
@@ -134,11 +136,28 @@ void MAVLinkSerial::process_packet(mavlink_status_t &status, mavlink_message_t &
     switch (msg.msgid) {
     case MAVLINK_MSG_ID_HEARTBEAT: {
         mavlink_heartbeat_t hb;
+        mavlink_msg_heartbeat_decode(&msg, &hb);
+
+        // original behaviour: learn the vehicle's system ID from the first non-GCS heartbeat
         if (mavlink_system.sysid == 0) {
-            mavlink_msg_heartbeat_decode(&msg, &hb);
             if (msg.sysid > 0 && hb.type != MAV_TYPE_GCS) {
                 mavlink_system.sysid = msg.sysid;
             }
+        }
+
+        // only trust heartbeats from our vehicle's autopilot, not the GCS or other components
+        if (msg.sysid == mavlink_system.sysid && msg.compid == MAV_COMP_ID_AUTOPILOT1) {
+            const bool new_armed = (hb.base_mode & MAV_MODE_FLAG_SAFETY_ARMED) != 0;
+            if (new_armed != fc_state.armed ||
+                hb.custom_mode != fc_state.custom_mode ||
+                hb.system_status != fc_state.system_status) {
+                mav_printf(MAV_SEVERITY_INFO, "RID: FC armed=%u mode=%lu status=%u",
+                        unsigned(new_armed), (unsigned long)hb.custom_mode, unsigned(hb.system_status));
+            }
+            fc_state.armed = new_armed;
+            fc_state.custom_mode = hb.custom_mode;
+            fc_state.system_status = hb.system_status;
+            fc_state.last_heartbeat_ms = now_ms;
         }
         break;
     }
