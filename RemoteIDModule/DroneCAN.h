@@ -14,6 +14,14 @@
 
 #define CAN_POOL_SIZE 4096
 
+// latest uavcan.equipment.indication.LightsCommand colour per LED strip
+// (index 0 = strip 1, 1 = strip 2), converted from RGB565 to 8 bit RGB
+struct CANLights {
+    uint8_t r, g, b;
+    uint32_t last_ms;   // 0 = never received
+};
+extern CANLights can_lights[2];
+
 
 class DroneCAN : public Transport {
 public:
@@ -59,6 +67,8 @@ private:
     void handle_Location(CanardRxTransfer* transfer);
     void handle_param_getset(CanardInstance* ins, CanardRxTransfer* transfer);
     void handle_SecureCommand(CanardInstance* ins, CanardRxTransfer* transfer);
+    void handle_ArmingStatus(CanardRxTransfer* transfer);
+    void handle_LightsCommand(CanardRxTransfer* transfer);
 
     void can_printf(const char *fmt, ...);
 

@@ -25,6 +25,11 @@
 #include <dronecan.remoteid.System.h>
 #include <dronecan.remoteid.OperatorID.h>
 #include <dronecan.remoteid.ArmStatus.h>
+#include <uavcan.equipment.safety.ArmingStatus.h>
+#include <uavcan.equipment.indication.LightsCommand.h>
+#include "mavlink.h"    // for the shared fc_state
+
+CANLights can_lights[2] {};
 
 #ifndef CAN_BOARD_ID
 #define CAN_BOARD_ID 10001
@@ -183,6 +188,12 @@ void DroneCAN::onTransferReceived(CanardInstance* ins,
     case DRONECAN_REMOTEID_SECURECOMMAND_ID:
         handle_SecureCommand(ins, transfer);
         break;
+    case UAVCAN_EQUIPMENT_SAFETY_ARMINGSTATUS_ID:
+        handle_ArmingStatus(transfer);
+        break;
+    case UAVCAN_EQUIPMENT_INDICATION_LIGHTSCOMMAND_ID:
+        handle_LightsCommand(transfer);
+        break;
     default:
         //Serial.printf("reject %u\n", transfer->data_type_id);
         break;
@@ -212,6 +223,8 @@ bool DroneCAN::shouldAcceptTransfer(const CanardInstance* ins,
         ACCEPT_ID(DRONECAN_REMOTEID_SYSTEM);
         ACCEPT_ID(DRONECAN_REMOTEID_SECURECOMMAND);
         ACCEPT_ID(UAVCAN_PROTOCOL_PARAM_GETSET);
+        ACCEPT_ID(UAVCAN_EQUIPMENT_SAFETY_ARMINGSTATUS);
+        ACCEPT_ID(UAVCAN_EQUIPMENT_INDICATION_LIGHTSCOMMAND);
         return true;
     }
     //Serial.printf("%u: reject ID 0x%x\n", millis(), data_type_id);
@@ -502,6 +515,65 @@ void DroneCAN::handle_BasicID(CanardRxTransfer* transfer)
         COPY_FIELD(ua_type);
         COPY_STR(uas_id);
         last_basic_id_ms = millis();
+    }
+}
+
+/*
+  arming state from the flight controller, ArduPilot broadcasts this at 2Hz
+ */
+void DroneCAN::handle_ArmingStatus(CanardRxTransfer* transfer)
+{
+    uavcan_equipment_safety_ArmingStatus pkt {};
+    if (uavcan_equipment_safety_ArmingStatus_decode(transfer, &pkt)) {
+        // decode returns true on error
+        return;
+    }
+    // custom_mode and system_status are not available over DroneCAN
+    fc_state.armed = (pkt.status == UAVCAN_EQUIPMENT_SAFETY_ARMINGSTATUS_STATUS_FULLY_ARMED);
+    fc_state.last_heartbeat_ms = millis();
+}
+
+/*
+  expand a 5 or 6 bit colour channel to 8 bits, so full scale maps to 255
+ */
+static uint8_t expand_bits(uint8_t v, uint8_t bits)
+{
+    return uint8_t((v << (8 - bits)) | (v >> (2*bits - 8)));
+}
+
+/*
+  LED colour from the flight controller (NTF_LED_TYPES DroneCAN bit).
+  ArduPilot's DroneCAN_RGB_LED always sends light_id 0, so light_id 0
+  drives both strips. light_id 1 and 2 address strip 1 and strip 2
+  individually (e.g. from a Lua script), anything else drives both.
+ */
+void DroneCAN::handle_LightsCommand(CanardRxTransfer* transfer)
+{
+    uavcan_equipment_indication_LightsCommand pkt {};
+    if (uavcan_equipment_indication_LightsCommand_decode(transfer, &pkt)) {
+        return;
+    }
+    const uint32_t now_ms = millis();
+    const uint8_t max_cmds = sizeof(pkt.commands.data)/sizeof(pkt.commands.data[0]);
+    for (uint8_t i=0; i<pkt.commands.len && i<max_cmds; i++) {
+        const auto &cmd = pkt.commands.data[i];
+        CANLights c;
+        c.r = expand_bits(cmd.color.red, 5);
+        c.g = expand_bits(cmd.color.green, 6);
+        c.b = expand_bits(cmd.color.blue, 5);
+        c.last_ms = now_ms;
+        switch (cmd.light_id) {
+        case 1:
+            can_lights[0] = c;
+            break;
+        case 2:
+            can_lights[1] = c;
+            break;
+        default:
+            can_lights[0] = c;
+            can_lights[1] = c;
+            break;
+        }
     }
 }
 
