@@ -1,0 +1,52 @@
+/*
+  two WS2812 LED strips (left and right arm) showing flight
+  controller state, with MAVLink LED_CONTROL and DroneCAN
+  LightsCommand overrides. Only built for boards that define
+  LED_STRIP1_PIN in board_config.h
+ */
+#pragma once
+
+#include <stdint.h>
+#include "board_config.h"
+
+#ifdef LED_STRIP1_PIN
+
+#ifndef LED_STRIP2_PIN
+#error "LED_STRIP1_PIN needs LED_STRIP2_PIN as well"
+#endif
+#ifndef LED_STRIP1_COUNT
+#define LED_STRIP1_COUNT 30
+#endif
+#ifndef LED_STRIP2_COUNT
+#define LED_STRIP2_COUNT 30
+#endif
+#ifndef LED_MAX_BRIGHTNESS
+#define LED_MAX_BRIGHTNESS 80
+#endif
+
+#include <Adafruit_NeoPixel.h>
+
+class LedStrips {
+public:
+    // call from loop(), non-blocking
+    void update(void);
+
+private:
+    void init(void);
+    uint32_t strip_colour(uint8_t idx, uint32_t now_ms) const;
+    uint32_t auto_colour(uint8_t idx, uint32_t now_ms) const;
+
+    bool done_init;
+    bool shown;                 // false until the first frame is sent
+    uint32_t last_update_ms;    // frames are worked out at most every SHOW_INTERVAL_MS
+    uint32_t last_colour[2];    // colour last sent to each strip
+
+    Adafruit_NeoPixel strip[2] {
+        {LED_STRIP1_COUNT, LED_STRIP1_PIN, NEO_GRB + NEO_KHZ800},
+        {LED_STRIP2_COUNT, LED_STRIP2_PIN, NEO_GRB + NEO_KHZ800},
+    };
+};
+
+extern LedStrips led_strips;
+
+#endif // LED_STRIP1_PIN

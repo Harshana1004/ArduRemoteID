@@ -19,6 +19,9 @@ public:
     void set_state(LedState _state) {
         state = _state;
     }
+    LedState get_state(void) const {
+        return state;
+    }
     void update(void);
 
 private:

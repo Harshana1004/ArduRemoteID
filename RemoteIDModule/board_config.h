@@ -22,6 +22,13 @@
 #define PIN_CAN_TX GPIO_NUM_10  // D10, enables DroneCAN
 #define PIN_CAN_RX GPIO_NUM_3   // D1
 #define CAN_APP_NODE_NAME "XIAO RemoteID LED"
+// WS2812B strips via 74AHCT1G125 level shifters, GRB 800kHz.
+// Avoid strapping pins GPIO2, GPIO8 and GPIO9. No WS2812_LED_PIN on this board.
+#define LED_STRIP1_PIN GPIO_NUM_4   // D2, left arm
+#define LED_STRIP2_PIN GPIO_NUM_5   // D3, right arm
+#define LED_STRIP1_COUNT 30
+#define LED_STRIP2_COUNT 30
+#define LED_MAX_BRIGHTNESS 80       // 0-255, limits current
 
 #elif defined(BOARD_ESP32C3_DEV)
 #define BOARD_ID 2

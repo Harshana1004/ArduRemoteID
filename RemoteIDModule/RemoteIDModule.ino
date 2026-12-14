@@ -24,6 +24,7 @@
 #include <esp_ota_ops.h>
 #include "efuse.h"
 #include "led.h"
+#include "led_strips.h"
 
 
 #if AP_DRONECAN_ENABLED
@@ -382,6 +383,9 @@ void loop()
     const uint32_t last_system_ms = transport.get_last_system_ms();
 
     led.update();
+#ifdef LED_STRIP1_PIN
+    led_strips.update();
+#endif
 
     status_reason = "";
 
