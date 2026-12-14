@@ -12,6 +12,7 @@
 static Stream *serial_ports[MAVLINK_COMM_NUM_BUFFERS];
 
 FCState fc_state {};
+LEDOverride led_override[2] {};
 
 #include <generated/mavlink_helpers.h>
 
@@ -296,6 +297,51 @@ void MAVLinkSerial::process_packet(mavlink_status_t &status, mavlink_message_t &
                                      MAV_PARAM_TYPE_REAL32,
                                      g.param_count_float(),
                                      g.param_index_float(p));
+        break;
+    }
+    case MAVLINK_MSG_ID_LED_CONTROL: {
+        mavlink_led_control_t pkt;
+        mavlink_msg_led_control_decode(&msg, &pkt);
+        if (pkt.target_system != mavlink_system.sysid ||
+            pkt.target_component != MAV_COMP_ID_ODID_TXRX_1) {
+            break;
+        }
+        // instance 0 = strip 1, 1 = strip 2, 255 = both
+        uint8_t first, last;
+        if (pkt.instance == 255) {
+            first = 0;
+            last = 1;
+        } else if (pkt.instance <= 1) {
+            first = last = pkt.instance;
+        } else {
+            mav_printf(MAV_SEVERITY_WARNING, "RID: LED bad instance %u", unsigned(pkt.instance));
+            break;
+        }
+        if (pkt.pattern == 0) {
+            // release: back to automatic patterns
+            for (uint8_t i=first; i<=last; i++) {
+                led_override[i].active = false;
+                led_override[i].pattern = 0;
+                led_override[i].last_ms = now_ms;
+            }
+            mav_printf(MAV_SEVERITY_INFO, "RID: LED %u released", unsigned(pkt.instance));
+        } else if (pkt.pattern == 255 && pkt.custom_len >= 3) {
+            // solid colour from custom_bytes R,G,B, latched until released
+            for (uint8_t i=first; i<=last; i++) {
+                led_override[i].pattern = pkt.pattern;
+                led_override[i].r = pkt.custom_bytes[0];
+                led_override[i].g = pkt.custom_bytes[1];
+                led_override[i].b = pkt.custom_bytes[2];
+                led_override[i].last_ms = now_ms;
+                led_override[i].active = true;
+            }
+            mav_printf(MAV_SEVERITY_INFO, "RID: LED %u rgb %u,%u,%u",
+                       unsigned(pkt.instance),
+                       unsigned(pkt.custom_bytes[0]),
+                       unsigned(pkt.custom_bytes[1]),
+                       unsigned(pkt.custom_bytes[2]));
+        }
+        // other patterns are ignored
         break;
     }
     case MAVLINK_MSG_ID_SECURE_COMMAND:

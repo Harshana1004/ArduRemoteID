@@ -17,6 +17,16 @@ struct FCState {
 };
 extern FCState fc_state;
 
+// LED strip override from MAVLink LED_CONTROL (msg 186), index 0 = strip 1, 1 = strip 2.
+// Latched until a LED_CONTROL with pattern 0 releases it.
+struct LEDOverride {
+    uint8_t pattern;
+    uint8_t r, g, b;
+    uint32_t last_ms;
+    bool active;
+};
+extern LEDOverride led_override[2];
+
 
 class MAVLinkSerial : public Transport {
 public:
