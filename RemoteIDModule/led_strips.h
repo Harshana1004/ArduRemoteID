@@ -32,14 +32,19 @@ public:
     void update(void);
 
 private:
+    // longest strip, sizes the per-pixel frame buffers
+    static constexpr uint16_t MAX_PIXELS =
+        LED_STRIP1_COUNT > LED_STRIP2_COUNT ? LED_STRIP1_COUNT : LED_STRIP2_COUNT;
+
     void init(void);
-    uint32_t strip_colour(uint8_t idx, uint32_t now_ms) const;
-    uint32_t auto_colour(uint8_t idx, uint32_t now_ms) const;
+    void render(uint8_t idx, uint32_t now_ms, uint32_t *frame) const;
+    void auto_frame(uint8_t idx, uint32_t now_ms, uint32_t *frame, uint16_t n) const;
+    void scanner_frame(uint8_t idx, uint32_t now_ms, uint32_t *frame, uint16_t n) const;
 
     bool done_init;
     bool shown;                 // false until the first frame is sent
     uint32_t last_update_ms;    // frames are worked out at most every SHOW_INTERVAL_MS
-    uint32_t last_colour[2];    // colour last sent to each strip
+    uint32_t last_frame[2][MAX_PIXELS];  // per-pixel 0xRRGGBB last sent to each strip
 
     Adafruit_NeoPixel strip[2] {
         {LED_STRIP1_COUNT, LED_STRIP1_PIN, NEO_GRB + NEO_KHZ800},

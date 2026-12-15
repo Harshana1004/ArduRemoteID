@@ -12,6 +12,7 @@
 #ifdef LED_STRIP1_PIN
 
 #include <math.h>
+#include <string.h>
 #include "mavlink.h"
 #include "DroneCAN.h"
 #include "led.h"
@@ -23,11 +24,9 @@
 static const uint32_t COLOUR_RED    = 0xFF0000;
 static const uint32_t COLOUR_GREEN  = 0x00FF00;
 static const uint32_t COLOUR_AMBER  = 0xFF6000;
-static const uint32_t COLOUR_WHITE  = 0xFFFFFF;
 static const uint32_t COLOUR_OFF    = 0x000000;
 
 static const uint32_t COLOUR_DISARMED[2] = { COLOUR_RED, COLOUR_GREEN };  // breathing
-static const uint32_t COLOUR_ARMED[2]    = { COLOUR_RED, COLOUR_GREEN };  // solid
 
 static const uint32_t SHOW_INTERVAL_MS        = 20;    // max 50Hz refresh
 static const uint32_t FC_TIMEOUT_MS           = 3000;  // no FC data -> amber pulse
@@ -37,8 +36,13 @@ static const uint32_t ARM_FAIL_PERIOD_MS      = 1000;  // red double blink
 static const uint32_t ARM_FAIL_BLINK_MS       = 100;   // each blink on and gap time
 static const uint32_t CRITICAL_FLASH_MS       = 100;   // fast amber, on time = off time
 static const uint32_t BREATHE_PERIOD_MS       = 3000;  // disarmed breathing
-static const uint32_t STROBE_PERIOD_MS        = 1000;  // armed white strobe
-static const uint32_t STROBE_ON_MS            = 50;
+
+// armed + Remote ID OK: one bright pixel sweeping back and forth with a fading tail
+static const uint32_t SCANNER_COLOUR          = COLOUR_GREEN;
+static const uint8_t  SCANNER_TAIL_LEN        = 3;     // pixels behind the head
+static const float    SCANNER_TAIL_MIN        = 0.10f; // level of the last tail pixel
+static const uint32_t SCANNER_PERIOD_MS       = 1200;  // end to end and back
+static const bool     SCANNER_MIRROR          = true;  // strip 2 sweeps the opposite way
 
 LedStrips led_strips;
 
@@ -87,13 +91,53 @@ void LedStrips::init(void)
 }
 
 /*
+  fill the first n pixels of a frame with one colour
+ */
+static void fill_frame(uint32_t *frame, uint16_t n, uint32_t c)
+{
+    for (uint16_t i=0; i<n; i++) {
+        frame[i] = c;
+    }
+}
+
+/*
+  scanner: head at full level sweeping 0 -> n-1 -> 0 once per
+  SCANNER_PERIOD_MS, with SCANNER_TAIL_LEN pixels fading behind it
+ */
+void LedStrips::scanner_frame(uint8_t idx, uint32_t now_ms, uint32_t *frame, uint16_t n) const
+{
+    fill_frame(frame, n, COLOUR_OFF);
+
+    const uint32_t half = SCANNER_PERIOD_MS / 2;
+    const uint32_t t = now_ms % SCANNER_PERIOD_MS;
+    const bool forward = t < half;
+    const uint32_t along = forward ? t : SCANNER_PERIOD_MS - t;   // 0..half
+    // nearest pixel, scaled so every strip length takes the same time
+    const int16_t head = int16_t((uint32_t(n - 1) * along + half/2) / half);
+    const int16_t step = forward ? -1 : 1;  // the tail trails behind the head
+
+    for (uint8_t k=0; k<=SCANNER_TAIL_LEN; k++) {
+        const int16_t p = head + step * k;
+        if (p < 0 || p >= int16_t(n)) {
+            break;
+        }
+        // geometric fade: 100% at the head down to SCANNER_TAIL_MIN at the last tail pixel
+        const uint8_t level = (k == 0) ? 255 :
+            uint8_t(255 * powf(SCANNER_TAIL_MIN, float(k) / SCANNER_TAIL_LEN));
+        const uint16_t pix = (SCANNER_MIRROR && idx == 1) ? uint16_t(n - 1 - p) : uint16_t(p);
+        frame[pix] = scale_colour(SCANNER_COLOUR, level);
+    }
+}
+
+/*
   automatic pattern for one strip from flight controller and Remote ID state
  */
-uint32_t LedStrips::auto_colour(uint8_t idx, uint32_t now_ms) const
+void LedStrips::auto_frame(uint8_t idx, uint32_t now_ms, uint32_t *frame, uint16_t n) const
 {
     // no FC data (MAVLink HEARTBEAT or DroneCAN ArmingStatus)
     if (!fc_alive(now_ms)) {
-        return scale_colour(COLOUR_AMBER, pulse_level(now_ms, NO_FC_PULSE_PERIOD_MS));
+        fill_frame(frame, n, scale_colour(COLOUR_AMBER, pulse_level(now_ms, NO_FC_PULSE_PERIOD_MS)));
+        return;
     }
 
     // Remote ID arm check failing: red double blink
@@ -101,35 +145,38 @@ uint32_t LedStrips::auto_colour(uint8_t idx, uint32_t now_ms) const
         const uint32_t t = now_ms % ARM_FAIL_PERIOD_MS;
         const bool on = (t < ARM_FAIL_BLINK_MS) ||
                         (t >= 2*ARM_FAIL_BLINK_MS && t < 3*ARM_FAIL_BLINK_MS);
-        return on ? COLOUR_RED : COLOUR_OFF;
+        fill_frame(frame, n, on ? COLOUR_RED : COLOUR_OFF);
+        return;
     }
 
     // FC reports a critical state (MAVLink only, not sent over DroneCAN)
     if (fc_state.system_status == MAV_STATE_CRITICAL ||
         fc_state.system_status == MAV_STATE_EMERGENCY) {
         const bool on = ((now_ms / CRITICAL_FLASH_MS) % 2) == 0;
-        return on ? COLOUR_AMBER : COLOUR_OFF;
+        fill_frame(frame, n, on ? COLOUR_AMBER : COLOUR_OFF);
+        return;
     }
 
     if (!fc_state.armed) {
-        return scale_colour(COLOUR_DISARMED[idx], pulse_level(now_ms, BREATHE_PERIOD_MS));
+        fill_frame(frame, n, scale_colour(COLOUR_DISARMED[idx], pulse_level(now_ms, BREATHE_PERIOD_MS)));
+        return;
     }
 
-    // armed: solid colour with a short white strobe once per period
-    if (now_ms % STROBE_PERIOD_MS < STROBE_ON_MS) {
-        return COLOUR_WHITE;
-    }
-    return COLOUR_ARMED[idx];
+    // armed and Remote ID arm check OK (checked above), on the ground or in flight
+    scanner_frame(idx, now_ms, frame, n);
 }
 
 /*
-  colour for one strip, applying the override priorities
+  per-pixel frame for one strip, applying the override priorities
  */
-uint32_t LedStrips::strip_colour(uint8_t idx, uint32_t now_ms) const
+void LedStrips::render(uint8_t idx, uint32_t now_ms, uint32_t *frame) const
 {
+    const uint16_t n = strip[idx].numPixels();
+
     const auto &ovr = led_override[idx];
     if (ovr.active) {
-        return Adafruit_NeoPixel::Color(ovr.r, ovr.g, ovr.b);
+        fill_frame(frame, n, Adafruit_NeoPixel::Color(ovr.r, ovr.g, ovr.b));
+        return;
     }
 
     /*
@@ -140,10 +187,11 @@ uint32_t LedStrips::strip_colour(uint8_t idx, uint32_t now_ms) const
      */
     const auto &cl = can_lights[idx];
     if (cl.last_ms != 0 && fc_alive(now_ms)) {
-        return Adafruit_NeoPixel::Color(cl.r, cl.g, cl.b);
+        fill_frame(frame, n, Adafruit_NeoPixel::Color(cl.r, cl.g, cl.b));
+        return;
     }
 
-    return auto_colour(idx, now_ms);
+    auto_frame(idx, now_ms, frame, n);
 }
 
 void LedStrips::update(void)
@@ -156,17 +204,18 @@ void LedStrips::update(void)
     }
     last_update_ms = now_ms;
 
-    /*
-      every pattern lights a whole strip in one colour, so a frame is
-      just one colour per strip. If per-pixel patterns are added this
-      change check needs to compare the pixel buffer instead
-     */
+    // work out each strip's whole frame, and only send it if any pixel changed
     for (uint8_t i=0; i<2; i++) {
-        const uint32_t c = strip_colour(i, now_ms);
-        if (!shown || c != last_colour[i]) {
-            strip[i].fill(c);
+        uint32_t frame[MAX_PIXELS];
+        const uint16_t n = strip[i].numPixels();
+        const size_t len = n * sizeof(frame[0]);
+        render(i, now_ms, frame);
+        if (!shown || memcmp(frame, last_frame[i], len) != 0) {
+            for (uint16_t p=0; p<n; p++) {
+                strip[i].setPixelColor(p, frame[p]);
+            }
             strip[i].show();
-            last_colour[i] = c;
+            memcpy(last_frame[i], frame, len);
         }
     }
     shown = true;
