@@ -26,7 +26,7 @@
 // Avoid strapping pins GPIO2, GPIO8 and GPIO9. No WS2812_LED_PIN on this board.
 #define LED_STRIP1_PIN GPIO_NUM_4   // D2, left arm
 #define LED_STRIP2_PIN GPIO_NUM_5   // D3, right arm
-#define LED_STRIP1_COUNT 30
+#define LED_STRIP1_COUNT 8
 #define LED_STRIP2_COUNT 30
 #define LED_MAX_BRIGHTNESS 80       // 0-255, limits current
 

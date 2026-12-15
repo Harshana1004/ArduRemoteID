@@ -41,7 +41,7 @@ static const uint32_t BREATHE_PERIOD_MS       = 3000;  // disarmed breathing
 static const uint32_t SCANNER_COLOUR          = COLOUR_GREEN;
 static const uint8_t  SCANNER_TAIL_LEN        = 3;     // pixels behind the head
 static const float    SCANNER_TAIL_MIN        = 0.10f; // level of the last tail pixel
-static const uint32_t SCANNER_PERIOD_MS       = 1200;  // end to end and back
+static const uint32_t SCANNER_PERIOD_MS       = 1600;  // end to end and back
 static const bool     SCANNER_MIRROR          = true;  // strip 2 sweeps the opposite way
 
 LedStrips led_strips;
