@@ -73,6 +73,15 @@ void setup()
 
     // Serial for debug printf
     Serial.begin(g.baudrate);
+#if ARDUINO_USB_CDC_ON_BOOT
+    /*
+      Serial is USB CDC here. Never wait for buffer space: with no host
+      reading the port, each print would otherwise block loop() for up
+      to the default timeout (200 ms in esp32 core 2.0.3). Output that
+      doesn't fit is dropped
+     */
+    Serial.setTxTimeoutMs(0);
+#endif
 
     // Serial1 for MAVLink
     Serial1.begin(g.baudrate, SERIAL_8N1, PIN_UART_RX, PIN_UART_TX);
