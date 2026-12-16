@@ -55,6 +55,8 @@ private:
     Source last_source[2];      // source of last_frame, a change forces a show()
     AutoPattern auto_pattern;   // auto pattern in use, shared by both strips
     uint32_t auto_entry_ms;     // when auto_pattern was selected, its phase starts here
+    AutoPattern pending_pattern; // candidate replacing auto_pattern
+    uint32_t pending_since_ms;  // when pending_pattern was first selected
 
     Adafruit_NeoPixel strip[2] {
         {LED_STRIP1_COUNT, LED_STRIP1_PIN, NEO_GRB + NEO_KHZ800},

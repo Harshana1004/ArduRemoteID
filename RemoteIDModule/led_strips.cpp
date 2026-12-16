@@ -32,6 +32,7 @@ static const uint32_t COLOUR_DISARMED[2] = { COLOUR_RED, COLOUR_GREEN };  // bre
 static const uint32_t SHOW_INTERVAL_MS        = 20;    // max 50Hz refresh
 static const uint32_t FC_TIMEOUT_MS           = 3000;  // no FC data -> amber pulse
 static const uint32_t CAN_LIGHTS_TIMEOUT_MS   = 1000;  // no LightsCommand -> auto patterns
+static const uint32_t PATTERN_SETTLE_MS       = 200;   // new auto pattern must hold this long
 
 static const uint32_t NO_FC_PULSE_PERIOD_MS   = 2000;  // slow amber pulse
 static const uint32_t ARM_FAIL_PERIOD_MS      = 2000;  // red double blink, then dark
@@ -255,10 +256,25 @@ void LedStrips::update(void)
     }
     last_update_ms = now_ms;
 
-    // pick the auto pattern once for both strips, restarting its phase on a change
+    /*
+      pick the auto pattern once for both strips. A different pattern
+      only takes over, restarting its phase, once it has been selected
+      continuously for PATTERN_SETTLE_MS, so a brief flicker in the
+      inputs can't restart the cycle. The first pattern after boot is
+      taken at once
+     */
     const AutoPattern pat = select_auto(now_ms);
-    if (pat != auto_pattern) {
+    if (auto_pattern == AutoPattern::NONE) {
         auto_pattern = pat;
+        auto_entry_ms = now_ms;
+        pending_pattern = pat;
+    } else if (pat == auto_pattern) {
+        pending_pattern = pat;     // back to the current pattern, drop any pending change
+    } else if (pat != pending_pattern) {
+        pending_pattern = pat;     // new candidate, start timing it
+        pending_since_ms = now_ms;
+    } else if (now_ms - pending_since_ms >= PATTERN_SETTLE_MS) {
+        auto_pattern = pat;        // candidate held long enough
         auto_entry_ms = now_ms;
     }
 
