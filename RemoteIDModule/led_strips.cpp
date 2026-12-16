@@ -3,7 +3,7 @@
 
   priority per strip, highest first:
    1) MAVLink LED_CONTROL override, latched until released with pattern 0
-   2) DroneCAN LightsCommand, latched while the FC is alive (FC_TIMEOUT_MS)
+   2) DroneCAN LightsCommand, held for CAN_LIGHTS_TIMEOUT_MS after the last one
    3) automatic patterns from fc_state and the Remote ID arm check
  */
 #include <Arduino.h>
@@ -30,6 +30,7 @@ static const uint32_t COLOUR_DISARMED[2] = { COLOUR_RED, COLOUR_GREEN };  // bre
 
 static const uint32_t SHOW_INTERVAL_MS        = 20;    // max 50Hz refresh
 static const uint32_t FC_TIMEOUT_MS           = 3000;  // no FC data -> amber pulse
+static const uint32_t CAN_LIGHTS_TIMEOUT_MS   = 1000;  // no LightsCommand -> auto patterns
 
 static const uint32_t NO_FC_PULSE_PERIOD_MS   = 2000;  // slow amber pulse
 static const uint32_t ARM_FAIL_PERIOD_MS      = 1000;  // red double blink
@@ -169,29 +170,32 @@ void LedStrips::auto_frame(uint8_t idx, uint32_t now_ms, uint32_t *frame, uint16
 /*
   per-pixel frame for one strip, applying the override priorities
  */
-void LedStrips::render(uint8_t idx, uint32_t now_ms, uint32_t *frame) const
+LedStrips::Source LedStrips::render(uint8_t idx, uint32_t now_ms, uint32_t *frame) const
 {
     const uint16_t n = strip[idx].numPixels();
 
     const auto &ovr = led_override[idx];
     if (ovr.active) {
         fill_frame(frame, n, Adafruit_NeoPixel::Color(ovr.r, ovr.g, ovr.b));
-        return;
+        return Source::LED_CONTROL;
     }
 
     /*
-      ArduPilot only sends LightsCommand when the colour changes, so the
-      last colour is latched with no timeout. It is ignored once the FC
-      itself goes quiet, so the no-FC-data pattern can show.
-      can_lights stays zero (never received) when DroneCAN is not in use
+      the FC repeats LightsCommand while NTF_LED_TYPES has the DroneCAN
+      bit set, so the colour is only used while fresh. Once the FC stops
+      sending (bit cleared, FC rebooted, CAN unplugged) the strip falls
+      back to the automatic patterns. Unsigned subtraction keeps this
+      right across millis() wraparound. can_lights stays invalid when
+      DroneCAN is not in use
      */
     const auto &cl = can_lights[idx];
-    if (cl.last_ms != 0 && fc_alive(now_ms)) {
+    if (cl.valid && (uint32_t)(now_ms - cl.last_ms) < CAN_LIGHTS_TIMEOUT_MS) {
         fill_frame(frame, n, Adafruit_NeoPixel::Color(cl.r, cl.g, cl.b));
-        return;
+        return Source::CAN;
     }
 
     auto_frame(idx, now_ms, frame, n);
+    return Source::AUTO;
 }
 
 void LedStrips::update(void)
@@ -209,13 +213,15 @@ void LedStrips::update(void)
         uint32_t frame[MAX_PIXELS];
         const uint16_t n = strip[i].numPixels();
         const size_t len = n * sizeof(frame[0]);
-        render(i, now_ms, frame);
-        if (!shown || memcmp(frame, last_frame[i], len) != 0) {
+        const Source src = render(i, now_ms, frame);
+        // always redraw when the source changes, e.g. a CAN colour timing out
+        if (!shown || src != last_source[i] || memcmp(frame, last_frame[i], len) != 0) {
             for (uint16_t p=0; p<n; p++) {
                 strip[i].setPixelColor(p, frame[p]);
             }
             strip[i].show();
             memcpy(last_frame[i], frame, len);
+            last_source[i] = src;
         }
     }
     shown = true;

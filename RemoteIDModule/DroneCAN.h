@@ -18,7 +18,8 @@
 // (index 0 = strip 1, 1 = strip 2), converted from RGB565 to 8 bit RGB
 struct CANLights {
     uint8_t r, g, b;
-    uint32_t last_ms;   // 0 = never received
+    bool valid;         // false until the first LightsCommand for this strip
+    uint32_t last_ms;   // millis() of the last LightsCommand for this strip
 };
 extern CANLights can_lights[2];
 

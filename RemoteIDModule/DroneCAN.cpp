@@ -561,7 +561,8 @@ void DroneCAN::handle_LightsCommand(CanardRxTransfer* transfer)
         c.r = expand_bits(cmd.color.red, 5);
         c.g = expand_bits(cmd.color.green, 6);
         c.b = expand_bits(cmd.color.blue, 5);
-        c.last_ms = now_ms;
+        c.valid = true;
+        c.last_ms = now_ms;   // stamped for every command, including 0,0,0
         switch (cmd.light_id) {
         case 1:
             can_lights[0] = c;
