@@ -33,8 +33,8 @@ static const uint32_t FC_TIMEOUT_MS           = 3000;  // no FC data -> amber pu
 static const uint32_t CAN_LIGHTS_TIMEOUT_MS   = 1000;  // no LightsCommand -> auto patterns
 
 static const uint32_t NO_FC_PULSE_PERIOD_MS   = 2000;  // slow amber pulse
-static const uint32_t ARM_FAIL_PERIOD_MS      = 1000;  // red double blink
-static const uint32_t ARM_FAIL_BLINK_MS       = 100;   // each blink on and gap time
+static const uint32_t ARM_FAIL_PERIOD_MS      = 2000;  // red double blink, then dark
+static const uint32_t ARM_FAIL_BLINK_MS       = 120;   // each blink on and gap time
 static const uint32_t CRITICAL_FLASH_MS       = 100;   // fast amber, on time = off time
 static const uint32_t BREATHE_PERIOD_MS       = 3000;  // disarmed breathing
 
