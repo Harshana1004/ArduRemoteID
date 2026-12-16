@@ -34,7 +34,9 @@ class ROMFS_Handler : public RequestHandler
             requestUri = "/index.html";
         }
         String uri = "web" + requestUri;
-        Serial.printf("handle: '%s'\n", requestUri.c_str());
+        if (g.options & OPTIONS_PRINT_RID_MAVLINK) {
+            Serial.printf("handle: '%s'\n", requestUri.c_str());
+        }
 
         // work out content type
         const char *content_type = "text/html";

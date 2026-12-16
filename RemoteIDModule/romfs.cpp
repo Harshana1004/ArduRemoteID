@@ -3,17 +3,23 @@
 #include "romfs_files.h"
 #include <string.h>
 #include "tinf.h"
+#include "parameters.h"
 
 const ROMFS::embedded_file *ROMFS::find(const char *fname)
 {
     for (const auto &f : files) {
         if (strcmp(fname, f.filename) == 0) {
-            Serial.printf("ROMFS Returning '%s' size=%u len=%u\n",
-                          fname, f.size, strlen((const char *)f.contents));
+            // runs for every web request, so only print when asked to
+            if (g.options & OPTIONS_PRINT_RID_MAVLINK) {
+                Serial.printf("ROMFS Returning '%s' size=%u len=%u\n",
+                              fname, f.size, strlen((const char *)f.contents));
+            }
             return &f;
         }
     }
-    Serial.printf("ROMFS not found '%s'\n", fname);
+    if (g.options & OPTIONS_PRINT_RID_MAVLINK) {
+        Serial.printf("ROMFS not found '%s'\n", fname);
+    }
     return nullptr;
 }
 
