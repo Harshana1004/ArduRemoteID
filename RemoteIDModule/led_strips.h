@@ -40,15 +40,21 @@ private:
     // which priority level produced a strip's frame
     enum class Source : uint8_t { NONE, LED_CONTROL, CAN, AUTO };
 
+    // automatic patterns, highest priority first
+    enum class AutoPattern : uint8_t { NONE, NO_FC, RID_FAIL, CRITICAL, DISARMED, SCANNER };
+
     Source render(uint8_t idx, uint32_t now_ms, uint32_t *frame) const;
-    void auto_frame(uint8_t idx, uint32_t now_ms, uint32_t *frame, uint16_t n) const;
-    void scanner_frame(uint8_t idx, uint32_t now_ms, uint32_t *frame, uint16_t n) const;
+    static AutoPattern select_auto(uint32_t now_ms);
+    void auto_frame(uint8_t idx, uint32_t t_ms, uint32_t *frame, uint16_t n) const;
+    void scanner_frame(uint8_t idx, uint32_t t_ms, uint32_t *frame, uint16_t n) const;
 
     bool done_init;
     bool shown;                 // false until the first frame is sent
     uint32_t last_update_ms;    // frames are worked out at most every SHOW_INTERVAL_MS
     uint32_t last_frame[2][MAX_PIXELS];  // per-pixel 0xRRGGBB last sent to each strip
     Source last_source[2];      // source of last_frame, a change forces a show()
+    AutoPattern auto_pattern;   // auto pattern in use, shared by both strips
+    uint32_t auto_entry_ms;     // when auto_pattern was selected, its phase starts here
 
     Adafruit_NeoPixel strip[2] {
         {LED_STRIP1_COUNT, LED_STRIP1_PIN, NEO_GRB + NEO_KHZ800},

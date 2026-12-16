@@ -4,7 +4,8 @@
   priority per strip, highest first:
    1) MAVLink LED_CONTROL override, latched until released with pattern 0
    2) DroneCAN LightsCommand, held for CAN_LIGHTS_TIMEOUT_MS after the last one
-   3) automatic patterns from fc_state and the Remote ID arm check
+   3) automatic patterns from fc_state and the Remote ID arm check, each
+      starting at the beginning of its cycle when it is selected
  */
 #include <Arduino.h>
 #include "led_strips.h"
@@ -61,9 +62,9 @@ static uint32_t scale_colour(uint32_t c, uint8_t level)
 /*
   smooth sine pulse 0..255, gamma corrected so the fade looks even
  */
-static uint8_t pulse_level(uint32_t now_ms, uint32_t period_ms)
+static uint8_t pulse_level(uint32_t t_ms, uint32_t period_ms)
 {
-    const float phase = float(now_ms % period_ms) / period_ms;
+    const float phase = float(t_ms % period_ms) / period_ms;
     const float s = 0.5f - 0.5f * cosf(2.0f * float(M_PI) * phase);
     return Adafruit_NeoPixel::gamma8(uint8_t(s * 255));
 }
@@ -114,14 +115,15 @@ static void fill_frame(uint32_t *frame, uint16_t n, uint32_t c)
 
 /*
   scanner: head at full level sweeping 0 -> n-1 -> 0 once per
-  SCANNER_PERIOD_MS, with SCANNER_TAIL_LEN pixels fading behind it
+  SCANNER_PERIOD_MS, with SCANNER_TAIL_LEN pixels fading behind it.
+  t_ms is the time since the pattern was entered
  */
-void LedStrips::scanner_frame(uint8_t idx, uint32_t now_ms, uint32_t *frame, uint16_t n) const
+void LedStrips::scanner_frame(uint8_t idx, uint32_t t_ms, uint32_t *frame, uint16_t n) const
 {
     fill_frame(frame, n, COLOUR_OFF);
 
     const uint32_t half = SCANNER_PERIOD_MS / 2;
-    const uint32_t t = now_ms % SCANNER_PERIOD_MS;
+    const uint32_t t = t_ms % SCANNER_PERIOD_MS;
     const bool forward = t < half;
     const uint32_t along = forward ? t : SCANNER_PERIOD_MS - t;   // 0..half
     // nearest pixel, scaled so every strip length takes the same time
@@ -142,41 +144,74 @@ void LedStrips::scanner_frame(uint8_t idx, uint32_t now_ms, uint32_t *frame, uin
 }
 
 /*
-  automatic pattern for one strip from flight controller and Remote ID state
+  pick the automatic pattern from flight controller and Remote ID state.
+  The same for both strips, so they stay in sync
  */
-void LedStrips::auto_frame(uint8_t idx, uint32_t now_ms, uint32_t *frame, uint16_t n) const
+LedStrips::AutoPattern LedStrips::select_auto(uint32_t now_ms)
 {
     // no FC data (MAVLink HEARTBEAT or DroneCAN ArmingStatus)
     if (!fc_alive(now_ms)) {
-        fill_frame(frame, n, scale_colour(COLOUR_AMBER, pulse_level(now_ms, NO_FC_PULSE_PERIOD_MS)));
-        return;
+        return AutoPattern::NO_FC;
     }
 
-    // Remote ID arm check failing: red double blink
+    // Remote ID arm check failing
     if (led.get_state() != Led::LedState::ARM_OK) {
-        const uint32_t t = now_ms % ARM_FAIL_PERIOD_MS;
-        const bool on = (t < ARM_FAIL_BLINK_MS) ||
-                        (t >= 2*ARM_FAIL_BLINK_MS && t < 3*ARM_FAIL_BLINK_MS);
-        fill_frame(frame, n, on ? COLOUR_RED : COLOUR_OFF);
-        return;
+        return AutoPattern::RID_FAIL;
     }
 
     // FC reports a critical state (MAVLink only, unknown once MAVLink goes quiet)
     if (mavlink_status_fresh(now_ms) &&
         (fc_state.system_status == MAV_STATE_CRITICAL ||
          fc_state.system_status == MAV_STATE_EMERGENCY)) {
-        const bool on = ((now_ms / CRITICAL_FLASH_MS) % 2) == 0;
-        fill_frame(frame, n, on ? COLOUR_AMBER : COLOUR_OFF);
-        return;
+        return AutoPattern::CRITICAL;
     }
 
     if (!fc_state.armed) {
-        fill_frame(frame, n, scale_colour(COLOUR_DISARMED[idx], pulse_level(now_ms, BREATHE_PERIOD_MS)));
-        return;
+        return AutoPattern::DISARMED;
     }
 
-    // armed and Remote ID arm check OK (checked above), on the ground or in flight
-    scanner_frame(idx, now_ms, frame, n);
+    // armed and Remote ID arm check OK, on the ground or in flight
+    return AutoPattern::SCANNER;
+}
+
+/*
+  frame for one strip showing the automatic pattern. t_ms is the time
+  since the pattern was entered, so every pattern starts at the
+  beginning of its cycle
+ */
+void LedStrips::auto_frame(uint8_t idx, uint32_t t_ms, uint32_t *frame, uint16_t n) const
+{
+    switch (auto_pattern) {
+    case AutoPattern::NO_FC:
+        // slow amber pulse
+        fill_frame(frame, n, scale_colour(COLOUR_AMBER, pulse_level(t_ms, NO_FC_PULSE_PERIOD_MS)));
+        break;
+
+    case AutoPattern::RID_FAIL: {
+        // two red blinks with a gap, then dark for the rest of the period
+        const uint32_t t = t_ms % ARM_FAIL_PERIOD_MS;
+        const bool on = (t < ARM_FAIL_BLINK_MS) ||
+                        (t >= 2*ARM_FAIL_BLINK_MS && t < 3*ARM_FAIL_BLINK_MS);
+        fill_frame(frame, n, on ? COLOUR_RED : COLOUR_OFF);
+        break;
+    }
+
+    case AutoPattern::CRITICAL: {
+        // fast amber flash, on time = off time
+        const bool on = ((t_ms / CRITICAL_FLASH_MS) % 2) == 0;
+        fill_frame(frame, n, on ? COLOUR_AMBER : COLOUR_OFF);
+        break;
+    }
+
+    case AutoPattern::DISARMED:
+        fill_frame(frame, n, scale_colour(COLOUR_DISARMED[idx], pulse_level(t_ms, BREATHE_PERIOD_MS)));
+        break;
+
+    case AutoPattern::SCANNER:
+    default:
+        scanner_frame(idx, t_ms, frame, n);
+        break;
+    }
 }
 
 /*
@@ -206,7 +241,7 @@ LedStrips::Source LedStrips::render(uint8_t idx, uint32_t now_ms, uint32_t *fram
         return Source::CAN;
     }
 
-    auto_frame(idx, now_ms, frame, n);
+    auto_frame(idx, now_ms - auto_entry_ms, frame, n);
     return Source::AUTO;
 }
 
@@ -219,6 +254,13 @@ void LedStrips::update(void)
         return;
     }
     last_update_ms = now_ms;
+
+    // pick the auto pattern once for both strips, restarting its phase on a change
+    const AutoPattern pat = select_auto(now_ms);
+    if (pat != auto_pattern) {
+        auto_pattern = pat;
+        auto_entry_ms = now_ms;
+    }
 
     // work out each strip's whole frame, and only send it if any pixel changed
     for (uint8_t i=0; i<2; i++) {
