@@ -12,8 +12,9 @@
 struct FCState {
     bool armed;
     uint32_t custom_mode;      // flight mode number (e.g. Copter: 0 STABILIZE, 5 LOITER, 6 RTL)
-    uint8_t system_status;     // MAV_STATE_* (3 STANDBY, 4 ACTIVE, ...)
-    uint32_t last_heartbeat_ms;
+    uint8_t system_status;     // MAV_STATE_* (3 STANDBY, 4 ACTIVE, ...), MAVLink only
+    uint32_t last_heartbeat_ms;           // MAVLink HEARTBEAT or DroneCAN ArmingStatus
+    uint32_t last_mavlink_heartbeat_ms;   // MAVLink HEARTBEAT only, ages system_status
 };
 extern FCState fc_state;
 

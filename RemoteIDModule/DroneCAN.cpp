@@ -528,7 +528,8 @@ void DroneCAN::handle_ArmingStatus(CanardRxTransfer* transfer)
         // decode returns true on error
         return;
     }
-    // custom_mode and system_status are not available over DroneCAN
+    // custom_mode and system_status are not available over DroneCAN, so
+    // last_mavlink_heartbeat_ms is deliberately not refreshed here
     fc_state.armed = (pkt.status == UAVCAN_EQUIPMENT_SAFETY_ARMINGSTATUS_STATUS_FULLY_ARMED);
     fc_state.last_heartbeat_ms = millis();
 }

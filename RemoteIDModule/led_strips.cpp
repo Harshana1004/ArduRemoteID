@@ -77,6 +77,17 @@ static bool fc_alive(uint32_t now_ms)
            now_ms - fc_state.last_heartbeat_ms <= FC_TIMEOUT_MS;
 }
 
+/*
+  true if a MAVLink HEARTBEAT arrived recently, so system_status is
+  current. DroneCAN ArmingStatus keeps fc_alive() true but carries no
+  system_status, so a stale CRITICAL must not be shown forever
+ */
+static bool mavlink_status_fresh(uint32_t now_ms)
+{
+    return fc_state.last_mavlink_heartbeat_ms != 0 &&
+           now_ms - fc_state.last_mavlink_heartbeat_ms <= FC_TIMEOUT_MS;
+}
+
 void LedStrips::init(void)
 {
     if (done_init) {
@@ -150,9 +161,10 @@ void LedStrips::auto_frame(uint8_t idx, uint32_t now_ms, uint32_t *frame, uint16
         return;
     }
 
-    // FC reports a critical state (MAVLink only, not sent over DroneCAN)
-    if (fc_state.system_status == MAV_STATE_CRITICAL ||
-        fc_state.system_status == MAV_STATE_EMERGENCY) {
+    // FC reports a critical state (MAVLink only, unknown once MAVLink goes quiet)
+    if (mavlink_status_fresh(now_ms) &&
+        (fc_state.system_status == MAV_STATE_CRITICAL ||
+         fc_state.system_status == MAV_STATE_EMERGENCY)) {
         const bool on = ((now_ms / CRITICAL_FLASH_MS) % 2) == 0;
         fill_frame(frame, n, on ? COLOUR_AMBER : COLOUR_OFF);
         return;

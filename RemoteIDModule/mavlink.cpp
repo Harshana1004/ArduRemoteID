@@ -159,6 +159,7 @@ void MAVLinkSerial::process_packet(mavlink_status_t &status, mavlink_message_t &
             fc_state.custom_mode = hb.custom_mode;
             fc_state.system_status = hb.system_status;
             fc_state.last_heartbeat_ms = now_ms;
+            fc_state.last_mavlink_heartbeat_ms = now_ms;
         }
         break;
     }
