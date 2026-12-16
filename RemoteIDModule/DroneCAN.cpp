@@ -140,6 +140,12 @@ void DroneCAN::arm_status_send(void)
                     len);
 }
 
+/*
+  the "got <message>" prints are behind OPTIONS_PRINT_RID_MAVLINK, as in
+  mavlink.cpp: on USB CDC (ESP32-C3) Serial.printf() blocks for up to
+  200 ms once its buffer is full, which happens whenever no host is
+  reading the port, and that stalls loop()
+ */
 void DroneCAN::onTransferReceived(CanardInstance* ins,
                                   CanardRxTransfer* transfer)
 {
@@ -163,23 +169,33 @@ void DroneCAN::onTransferReceived(CanardInstance* ins,
         esp_restart();
         break;
     case DRONECAN_REMOTEID_BASICID_ID:
-        Serial.printf("DroneCAN: got BasicID\n");
+        if (g.options & OPTIONS_PRINT_RID_MAVLINK) {
+            Serial.printf("DroneCAN: got BasicID\n");
+        }
         handle_BasicID(transfer);
         break;
     case DRONECAN_REMOTEID_LOCATION_ID:
-        Serial.printf("DroneCAN: got Location\n");
+        if (g.options & OPTIONS_PRINT_RID_MAVLINK) {
+            Serial.printf("DroneCAN: got Location\n");
+        }
         handle_Location(transfer);
         break;
     case DRONECAN_REMOTEID_SELFID_ID:
-        Serial.printf("DroneCAN: got SelfID\n");
+        if (g.options & OPTIONS_PRINT_RID_MAVLINK) {
+            Serial.printf("DroneCAN: got SelfID\n");
+        }
         handle_SelfID(transfer);
         break;
     case DRONECAN_REMOTEID_SYSTEM_ID:
-        Serial.printf("DroneCAN: got System\n");
+        if (g.options & OPTIONS_PRINT_RID_MAVLINK) {
+            Serial.printf("DroneCAN: got System\n");
+        }
         handle_System(transfer);
         break;
     case DRONECAN_REMOTEID_OPERATORID_ID:
-        Serial.printf("DroneCAN: got OperatorID\n");
+        if (g.options & OPTIONS_PRINT_RID_MAVLINK) {
+            Serial.printf("DroneCAN: got OperatorID\n");
+        }
         handle_OperatorID(transfer);
         break;
     case UAVCAN_PROTOCOL_PARAM_GETSET_ID:
